@@ -41,14 +41,14 @@ async function body(req, limit = 8 * 1024) {
   let bytes = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > limit) fail(413, '请求内容太大');
+    if (bytes > limit) fail(413, 'Request is too large.');
     chunks.push(chunk);
   }
   try {
     const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     if (value && typeof value === 'object' && !Array.isArray(value)) return value;
   } catch {}
-  fail(400, '请求格式有误');
+  fail(400, 'Invalid request body.');
 }
 
 function sameSecret(actual, expected) {
@@ -59,14 +59,14 @@ function sameSecret(actual, expected) {
 }
 
 function cleanName(value) {
-  if (typeof value !== 'string') return '文件';
-  return Array.from(value.replace(/[\x00-\x1f\x7f/\\]/g, '_').trim()).slice(0, 180).join('') || '文件';
+  if (typeof value !== 'string') return 'File';
+  return Array.from(value.replace(/[\x00-\x1f\x7f/\\]/g, '_').trim()).slice(0, 180).join('') || 'File';
 }
 
 function conversationTitle(value) {
-  if (typeof value !== 'string') fail(400, '请输入会话名称');
+  if (typeof value !== 'string') fail(400, 'Enter a conversation name.');
   const title = value.trim().replace(/\s+/g, ' ');
-  if (!title || Array.from(title).length > 60) fail(400, '会话名称需要 1 到 60 个字符');
+  if (!title || Array.from(title).length > 60) fail(400, 'The name must be 1 to 60 characters long.');
   return title;
 }
 
@@ -79,7 +79,7 @@ async function handle(req, res, conversations) {
   try {
     url = new URL(req.url, 'http://localhost');
   } catch {
-    fail(400, '请求地址无效');
+    fail(400, 'Invalid request URL.');
   }
   const route = url.pathname;
 
@@ -91,19 +91,19 @@ async function handle(req, res, conversations) {
     return;
   }
   if (['POST', 'PATCH', 'DELETE'].includes(req.method) && req.headers['x-lan-relay'] !== '1') {
-    fail(403, '请求来源无效');
+    fail(403, 'Request source is invalid.');
   }
   if (req.method === 'POST' && route === '/api/connect') {
     const { code: supplied } = await body(req);
     if (!sameSecret(typeof supplied === 'string' && supplied.trim().toUpperCase(), code)) {
-      fail(401, '连接码不正确');
+      fail(401, 'Incorrect connection code.');
     }
     const https = tailscale && HOST === '127.0.0.1' && req.headers['x-forwarded-proto'] === 'https';
     res.setHeader('Set-Cookie', `relay=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${https ? '; Secure' : ''}`);
     return json(res, 200, { connected: true });
   }
   if (!req.headers.cookie?.split(';').some(item => sameSecret(item.trim(), `relay=${session}`))) {
-    fail(401, '请输入连接码');
+    fail(401, 'Enter the connection code.');
   }
   if (req.method === 'GET' && route === '/api/conversations') {
     const active = url.searchParams.get('active');
@@ -118,7 +118,7 @@ async function handle(req, res, conversations) {
 
   const sender = req.headers['x-device'] || '';
   const device = req.headers['x-device-type'] === 'mac' ? 'Mac' :
-    req.headers['x-device-type'] === 'windows' ? 'Windows' : '设备';
+    req.headers['x-device-type'] === 'windows' ? 'Windows' : 'Device';
   const room = /^\/api\/conversations\/([0-9a-f]{32}|history)(?:\/(messages|files)(?:\/([0-9a-f-]{36}))?)?$/.exec(route);
   if (room && !room[2] && req.method === 'PATCH') {
     const { title } = await body(req);
@@ -130,27 +130,27 @@ async function handle(req, res, conversations) {
     return res.end();
   }
   if (room?.[2] && !room[3] && req.method === 'POST') {
-    if (!/^[a-z0-9-]{1,80}$/i.test(sender)) fail(400, '设备标识无效');
+    if (!/^[a-z0-9-]{1,80}$/i.test(sender)) fail(400, 'Invalid device ID.');
     let newRoom;
     if (req.headers['x-new-conversation'] === '1') {
       let title;
       try {
         title = decodeURIComponent(req.headers['x-conversation-title'] || '');
       } catch {
-        fail(400, '会话名称格式有误');
+        fail(400, 'Invalid conversation name.');
       }
       newRoom = { title: title ? conversationTitle(title) : '' };
     }
     if (room[2] === 'messages') {
       // JSON can encode an ASCII byte as a six-character Unicode escape.
       const { text } = await body(req, 6 * MAX_TEXT_BYTES + 1024);
-      if (typeof text !== 'string' || !text.trim()) fail(400, '请输入文字');
-      if (Buffer.byteLength(text, 'utf8') > MAX_TEXT_BYTES) fail(413, '单条文字最多 128 KB');
+      if (typeof text !== 'string' || !text.trim()) fail(400, 'Enter a message.');
+      if (Buffer.byteLength(text, 'utf8') > MAX_TEXT_BYTES) fail(413, 'Messages can be up to 128 KB.');
       return json(res, 201, await conversations.save(room[1], { kind: 'text', text, sender, device }, undefined, newRoom));
     }
     const length = req.headers['content-length'];
     const size = length === undefined ? undefined : Number(length);
-    if (size > MAX_FILE) fail(413, '单个文件最多 10 GB');
+    if (size > MAX_FILE) fail(413, 'Files can be up to 10 GB.');
     const name = cleanName(url.searchParams.get('name'));
     return json(res, 201, await conversations.save(room[1], { kind: 'file', name, size, sender, device }, req, newRoom));
   }
@@ -159,7 +159,7 @@ async function handle(req, res, conversations) {
     const name = encodeURIComponent(record.name.toWellFormed()).replace(/['()*]/g,
       char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
     const file = await fsp.open(pathname).catch(error => {
-      if (error.code === 'ENOENT') fail(404, '找不到文件');
+      if (error.code === 'ENOENT') fail(404, 'File not found.');
       throw error;
     });
     res.writeHead(200, {
@@ -169,12 +169,12 @@ async function handle(req, res, conversations) {
     });
     return pipeline(file.createReadStream(), res);
   }
-  fail(404, '找不到这个页面');
+  fail(404, 'Page not found.');
 }
 
 async function main() {
-  if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('请使用 Node.js 22 或更新版本');
-  if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) throw new Error('PORT 必须在 0 到 65535 之间');
+  if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('Use Node.js 22 or later.');
+  if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) throw new Error('PORT must be between 0 and 65535.');
   await fsp.mkdir(DATA, { recursive: true, mode: 0o700 });
   const codePath = path.join(DATA, 'connection-code');
   try {
@@ -185,13 +185,13 @@ async function main() {
     if (error.code !== 'EEXIST') throw error;
   }
   code = (await fsp.readFile(codePath, 'utf8')).trim();
-  if (!/^[A-F0-9]{18}$/.test(code)) throw new Error('连接码文件格式有误');
+  if (!/^[A-F0-9]{18}$/.test(code)) throw new Error('Invalid connection code file.');
   session = crypto.createHmac('sha256', code).update('lan-relay-session').digest('hex');
   let conversations;
 
   const server = http.createServer(async (req, res) => {
     try {
-      if (!conversations) fail(503, '互传站正在加载会话，请稍后重试');
+      if (!conversations) fail(503, 'Lan Relay is loading conversations. Try again shortly.');
       await handle(req, res, conversations);
     } catch (error) {
       if (req.destroyed && !req.complete) return;
@@ -201,13 +201,13 @@ async function main() {
       }
       if (!error.status) console.error(error);
       if (!req.complete) res.setHeader('Connection', 'close');
-      json(res, error.status || 500, error.status ? error.message : '服务器处理失败，请检查主机窗口');
+      json(res, error.status || 500, error.status ? error.message : 'The server could not complete the request. Check the host terminal.');
     }
   });
   server.requestTimeout = 24 * 60 * 60 * 1000;
   server.setTimeout(5 * 60 * 1000);
   server.on('error', error => {
-    console.error(error.code === 'EADDRINUSE' ? `端口 ${PORT} 已被占用，请检查服务是否已启动。` : error);
+    console.error(error.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Check whether Lan Relay is running.` : error);
     process.exitCode = 1;
   });
   server.listen(PORT, HOST, async () => {
@@ -220,15 +220,15 @@ async function main() {
       return;
     }
     const port = server.address().port;
-    console.log(`\n  互传站已启动\n  主机打开  http://localhost:${port}`);
+    console.log(`\n  Lan Relay is running\n  On this host:  http://localhost:${port}`);
     if (server.address().address === '0.0.0.0') {
       for (const address of Object.values(os.networkInterfaces()).flat()) {
         if (address.family === 'IPv4' && !address.internal) {
-          console.log(`  另一台电脑打开  http://${address.address}:${port}`);
+          console.log(`  On another device:  http://${address.address}:${port}`);
         }
       }
     }
-    console.log(`\n  连接码  ${code}\n  存储目录  ${DATA}\n  保持此窗口开启，按 Ctrl+C 停止。\n`);
+    console.log(`\n  Connection code: ${code}\n  Data directory: ${DATA}\n  Keep this terminal open. Press Ctrl+C to stop.\n`);
     if (tailscale && process.platform === 'win32') {
       const installed = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe');
       const cli = fs.existsSync(installed) ? installed : 'tailscale.exe';
@@ -241,11 +241,11 @@ async function main() {
           } catch {}
         }
         if (/^[a-z0-9.-]+\.ts\.net$/i.test(host || '')) {
-          console.log(`  MacBook 在 Serve 启用后打开  https://${host}/`);
+          console.log(`  Once Serve is enabled, open on the other device:  https://${host}/`);
         } else {
-          console.log('  MacBook 地址由 Tailscale Serve 提供。请先确认 Windows 的 Tailscale 已登录。');
+          console.log('  Tailscale Serve provides the remote address. Check that Tailscale is signed in on Windows.');
         }
-        console.log(`  首次配置，在管理员 PowerShell 运行：tailscale serve --bg http://127.0.0.1:${port}\n`);
+        console.log(`  For first-time setup, run in an elevated PowerShell: tailscale serve --bg http://127.0.0.1:${port}\n`);
       });
     }
   });

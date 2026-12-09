@@ -2,7 +2,7 @@
   "name": "lan-relay",
   "version": "1.0.0",
   "private": true,
-  "description": "互传站 — 在信任的网络中跨设备传输文字和文件",
+  "description": "Send text and files between devices on a trusted network",
   "license": "MIT",
   "engines": {
     "node": ">=22"

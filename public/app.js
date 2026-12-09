@@ -38,7 +38,7 @@ const rendered = new Map();
 const drafts = new Map();
 const seen = new Map();
 const localRooms = new Map();
-const deviceLabel = device === 'mac' ? 'Mac' : device === 'windows' ? 'Windows' : '设备';
+const deviceLabel = device === 'mac' ? 'Mac' : device === 'windows' ? 'Windows' : 'Device';
 let conversations = [];
 let active = '';
 let deleteTarget;
@@ -50,8 +50,8 @@ let refreshing = false;
 let refreshAgain = false;
 let etag = '';
 
-element('device-label').textContent = device === 'mac' ? '本机 · Mac' :
-  device === 'windows' ? '本机 · Windows' : '本机';
+element('device-label').textContent = device === 'mac' ? 'This device · Mac' :
+  device === 'windows' ? 'This device · Windows' : 'This device';
 
 function setStatus(label, state) {
   status.textContent = label;
@@ -64,6 +64,10 @@ function errorMessage(message = '') {
   error.hidden = !message;
 }
 
+function responseError(payload, fallback) {
+  return (typeof payload === 'string' ? payload : payload?.error) || fallback;
+}
+
 async function request(url, values, method = 'POST', extraHeaders = {}) {
   const response = await fetch(url, {
     method,
@@ -73,7 +77,7 @@ async function request(url, values, method = 'POST', extraHeaders = {}) {
   });
   if (response.status === 204) return;
   const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || '请求失败，请重试');
+  if (!response.ok) throw new Error(responseError(payload, 'Request failed. Try again.'));
   return payload;
 }
 
@@ -86,7 +90,7 @@ function formatSize(size) {
     value /= 1024;
     unit++;
   }
-  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value) + ' ' + units[unit];
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value) + ' ' + units[unit];
 }
 
 function add(parent, tag, className, value) {
@@ -122,8 +126,8 @@ async function copy(text, button, content) {
     selection.removeAllRanges();
     selection.addRange(range);
   }
-  button.textContent = copied ? '已复制' : '已选中文字，请按复制快捷键';
-  window.setTimeout(() => { button.textContent = '复制'; }, 2200);
+  button.textContent = copied ? 'Copied' : 'Text selected. Use your copy shortcut.';
+  window.setTimeout(() => { button.textContent = 'Copy'; }, 2200);
 }
 
 function showMessage(message) {
@@ -132,8 +136,8 @@ function showMessage(message) {
   const row = add(list, 'li', own ? 'message mine' : 'message');
   rendered.set(message.id, row);
   const meta = add(row, 'div', 'meta');
-  add(meta, 'span', '', own ? '我' : message.device);
-  const time = add(meta, 'time', '', new Date(message.at).toLocaleString('zh-CN', {
+  add(meta, 'span', '', own ? 'You' : message.device);
+  const time = add(meta, 'time', '', new Date(message.at).toLocaleString('en-US', {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   }));
   time.dateTime = message.at;
@@ -141,34 +145,34 @@ function showMessage(message) {
   if (message.kind === 'text') {
     const content = add(bubble, 'p', 'text-content', message.text);
     const actions = add(bubble, 'div', 'bubble-actions');
-    const button = add(actions, 'button', 'message-action', '复制');
+    const button = add(actions, 'button', 'message-action', 'Copy');
     button.addEventListener('click', () => copy(message.text, button, content));
     addDeleteButton(actions, message.id);
   } else {
     add(bubble, 'span', 'file-name', message.name);
     add(bubble, 'span', 'file-size', formatSize(message.size));
     const actions = add(bubble, 'div', 'bubble-actions');
-    const download = add(actions, 'a', 'message-action', '下载');
+    const download = add(actions, 'a', 'message-action', 'Download');
     download.href = '/files/' + encodeURIComponent(message.id);
     download.download = message.name;
-    download.setAttribute('aria-label', '下载 ' + message.name);
+    download.setAttribute('aria-label', 'Download ' + message.name);
     addDeleteButton(actions, message.id);
   }
 }
 
 function addDeleteButton(actions, messageId) {
-  const button = add(actions, 'button', 'danger-link', '删除');
-  button.setAttribute('aria-label', '删除记录');
+  const button = add(actions, 'button', 'danger-link', 'Delete');
+  button.setAttribute('aria-label', 'Delete message');
   button.addEventListener('click', () => confirmDelete(messageId));
 }
 
 function confirmDelete(messageId) {
   if (!active) return;
   deleteTarget = { room: active, messageId };
-  element('delete-title').textContent = messageId ? '删除这条记录？' : '删除整个会话？';
+  element('delete-title').textContent = messageId ? 'Delete this message?' : 'Delete this conversation?';
   element('delete-description').textContent = localRooms.has(active) ?
-    '这个会话还没发送记录，删除后会移除当前草稿。' :
-    '两台设备上的记录都会立即移除。主机将在 30 天后从硬盘清理文字和附件。';
+    'This conversation has no messages. Deleting it will discard the draft.' :
+    'The messages disappear on both devices immediately. The host removes the text and attachments from disk after 30 days.';
   deleteDialog.returnValue = '';
   deleteDialog.showModal();
 }
@@ -182,7 +186,7 @@ function renderConversations() {
   const fragment = document.createDocumentFragment();
   const visible = visibleConversations();
   for (const room of visible) {
-    const time = new Date(room.createdAt).toLocaleString('zh-CN', {
+    const time = new Date(room.createdAt).toLocaleString('en-US', {
       month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
     });
     const button = add(fragment, 'button', 'conversation-tab');
@@ -193,7 +197,7 @@ function renderConversations() {
     add(button, 'span', 'tab-title', room.title);
     if (room.lastId && room.id !== active && room.lastSender !== sender &&
         seen.get(room.id) !== room.lastId) {
-      add(button, 'span', 'unread').setAttribute('aria-label', '有新消息');
+      add(button, 'span', 'unread').setAttribute('aria-label', 'New message');
     }
     add(button, 'span', 'tab-meta', [room.device, time].filter(Boolean).join(' · '));
     button.addEventListener('click', () => {
@@ -206,7 +210,7 @@ function renderConversations() {
   tabs.replaceChildren(fragment);
   tabs.querySelector('[data-restore-focus]')?.focus({ preventScroll: true });
   const room = visible.find(item => item.id === active);
-  element('conversation-title').textContent = room?.title || '传输记录';
+  element('conversation-title').textContent = room?.title || 'Transfers';
   deleteConversation.hidden = !room;
   deleteConversation.disabled = sending;
   renameConversation.hidden = !room;
@@ -230,8 +234,8 @@ function selectConversation(id) {
   rendered.clear();
   list.replaceChildren();
   element('empty').hidden = false;
-  element('empty-title').textContent = id ? '正在加载记录' : '还没有打开会话';
-  element('empty-detail').textContent = id ? '' : '从左侧选择一个会话，或开启新会话。';
+  element('empty-title').textContent = id ? 'Loading messages' : 'No conversation open';
+  element('empty-detail').textContent = id ? '' : 'Choose a conversation from the sidebar or start a new one.';
   if (localRooms.has(id)) renderMessages([]);
   errorMessage();
   syncComposer();
@@ -248,8 +252,8 @@ function renderMessages(records) {
   }
   records.forEach(showMessage);
   element('empty').hidden = records.length > 0;
-  element('empty-title').textContent = '还没有传输记录';
-  element('empty-detail').textContent = '发一段文字，或把文件拖进来。';
+  element('empty-title').textContent = 'No messages yet';
+  element('empty-detail').textContent = 'Send a message or drop a file here.';
   if (atBottom) feed.scrollTop = feed.scrollHeight;
 }
 
@@ -277,12 +281,12 @@ async function refresh(queue = true) {
       etag = '';
       rendered.clear();
       list.replaceChildren();
-      setStatus('等待连接', 'idle');
+      setStatus('Waiting to connect', 'idle');
       if (focusCode) element('code').focus();
       return;
     }
     if (response.status !== 304) {
-      if (!response.ok) throw new Error('加载失败');
+      if (!response.ok) throw new Error('Could not load conversations.');
       const state = await response.json();
       if (pendingRevision !== revision) {
         refreshAgain = true;
@@ -305,9 +309,9 @@ async function refresh(queue = true) {
       pairing.hidden = true;
       workspace.hidden = false;
     }
-    setStatus('已连接', 'online');
+    setStatus('Connected', 'online');
   } catch {
-    setStatus('连接中断，正在重试', 'offline');
+    setStatus('Reconnecting…', 'offline');
   } finally {
     refreshing = false;
     if (refreshAgain) {
@@ -319,7 +323,7 @@ async function refresh(queue = true) {
 
 function startDraft() {
   const id = randomId();
-  localRooms.set(id, { id, title: '新会话', device: deviceLabel, createdAt: new Date().toISOString() });
+  localRooms.set(id, { id, title: 'New conversation', device: deviceLabel, createdAt: new Date().toISOString() });
   selectConversation(id);
 }
 
@@ -345,7 +349,7 @@ element('rename-form').addEventListener('submit', async event => {
   const title = element('rename-input').value.trim().replace(/\s+/g, ' ');
   const error = element('rename-error');
   if (!title || Array.from(title).length > 60) {
-    error.textContent = '会话名称需要 1 到 60 个字符。';
+    error.textContent = 'The name must be 1 to 60 characters long.';
     return;
   }
   const id = renameTarget;
@@ -426,7 +430,7 @@ function syncComposer() {
     const remove = add(item, 'button', '', '×');
     remove.type = 'button';
     remove.disabled = sending;
-    remove.setAttribute('aria-label', '移除 ' + file.name);
+    remove.setAttribute('aria-label', 'Remove ' + file.name);
     remove.addEventListener('click', () => {
       selected.splice(index, 1);
       syncComposer();
@@ -437,7 +441,7 @@ function syncComposer() {
 function selectFiles(files) {
   if (sending || !active) return;
   const accepted = Array.from(files).filter(file => file.size <= maxFile);
-  errorMessage(accepted.length < files.length ? '超过 10 GB 的文件未添加。' : '');
+  errorMessage(accepted.length < files.length ? 'Files over 10 GB were skipped.' : '');
   selected.push(...accepted);
   syncComposer();
   if (accepted.length) draft.focus({ preventScroll: true });
@@ -500,9 +504,9 @@ function upload(room, file) {
     };
     xhr.onload = () => {
       if (xhr.status === 201) resolve(xhr.response);
-      else reject(new Error(xhr.response?.error || '文件发送失败，请重试'));
+      else reject(new Error(responseError(xhr.response, 'Upload failed. Try again.')));
     };
-    xhr.onerror = () => reject(new Error('连接中断，文件发送失败'));
+    xhr.onerror = () => reject(new Error('The connection was lost during upload.'));
     progress.value = 0;
     progress.hidden = false;
     xhr.send(file);
@@ -515,7 +519,7 @@ form.addEventListener('submit', async event => {
   const room = active;
   sending = true;
   errorMessage();
-  send.textContent = '发送中';
+  send.textContent = 'Sending…';
   syncComposer();
   renderConversations();
   try {
@@ -535,7 +539,7 @@ form.addEventListener('submit', async event => {
   } finally {
     sending = false;
     progress.hidden = true;
-    send.textContent = '发送';
+    send.textContent = 'Send';
     syncComposer();
     renderConversations();
     etag = '';

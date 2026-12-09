@@ -25,7 +25,7 @@ async function fixture(t, { legacy = false } = {}) {
     const dir = path.join(data, 'messages', id);
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, 'message.json'), JSON.stringify({
-      id, kind: 'file', name: 'legacy.txt', size: 6, sender: 'legacy', device: 'Mac', at: '2025-01-01T00:00:00.000Z',
+      id, kind: 'file', name: 'legacy.txt', size: 6, sender: 'legacy', device: '设备', at: '2025-01-01T00:00:00.000Z',
     }));
     await writeFile(path.join(dir, 'file'), 'legacy');
   }
@@ -88,9 +88,13 @@ async function fixture(t, { legacy = false } = {}) {
 test('pairs devices, streams attachments, and persists changes through restart', async t => {
   const store = await fixture(t);
   let { request, connect, code, session } = await store.start();
-  assert.equal((await request('/')).status, 200);
+  const page = await request('/');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<html lang="en">[\s\S]*<title>Lan Relay<\/title>/);
   assert.equal((await request('/api/conversations')).status, 401);
-  assert.equal((await connect('wrong-code')).status, 401);
+  const rejectedLogin = await connect('wrong-code');
+  assert.equal(rejectedLogin.status, 401);
+  assert.equal(await rejectedLogin.json(), 'Incorrect connection code.');
   assert.equal((await request(messages, { method: 'POST' })).status, 403);
   const proxyLogin = await connect(code, { 'X-Forwarded-Proto': 'https' });
   assert.match(proxyLogin.headers.get('set-cookie'), /; Secure$/);
@@ -156,7 +160,8 @@ test('migrates legacy attachments and purges expired deleted data', async t => {
   const { request, session } = await store.start();
   const response = await request('/api/conversations?active=history', { headers: session });
   const state = await response.json();
-  assert.equal(state.conversations[0].title, '历史记录');
+  assert.equal(state.conversations[0].title, 'History');
+  assert.equal(state.messages[0].device, 'Device');
   const file = await request(`/files/${state.messages[0].id}`, { headers: session });
   assert.equal(await file.text(), 'legacy');
   assert.deepEqual(await readdir(path.join(store.data, 'deleted')), []);

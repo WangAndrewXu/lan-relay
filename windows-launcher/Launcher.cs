@@ -6,9 +6,9 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("互传站")]
-[assembly: AssemblyDescription("启动互传站并打开浏览器")]
-[assembly: AssemblyProduct("互传站")]
+[assembly: AssemblyTitle("Lan Relay")]
+[assembly: AssemblyDescription("Starts Lan Relay and opens the browser")]
+[assembly: AssemblyProduct("Lan Relay")]
 
 internal static class Launcher
 {
@@ -25,7 +25,7 @@ internal static class Launcher
                 try
                 {
                     if (!startup.WaitOne(TimeSpan.FromSeconds(35)))
-                        throw new InvalidOperationException("互传站正在启动，请稍后再试。");
+                        throw new InvalidOperationException("Lan Relay is starting. Try again shortly.");
                 }
                 catch (AbandonedMutexException)
                 {
@@ -51,7 +51,7 @@ internal static class Launcher
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "互传站", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(error.Message, "Lan Relay", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }
@@ -69,7 +69,7 @@ internal static class Launcher
             using (var reader = new StreamReader(response.GetResponseStream()))
             {
                 return response.StatusCode == HttpStatusCode.OK &&
-                    reader.ReadToEnd().Contains("<title>互传站</title>");
+                    reader.ReadToEnd().Contains("<meta name=\"application-name\" content=\"Lan Relay\">");
             }
         }
         catch (WebException)
@@ -85,7 +85,7 @@ internal static class Launcher
     private static void StartServer(string project)
     {
         if (!File.Exists(Path.Combine(project, "server.js")))
-            throw new InvalidOperationException("找不到互传站的 server.js。请保留启动器和项目文件夹的位置。");
+            throw new InvalidOperationException("Could not find server.js. Keep the launcher in the windows-launcher folder.");
 
         var settings = new ProcessStartInfo(FindNode(), "server.js");
         settings.WorkingDirectory = project;
@@ -102,11 +102,11 @@ internal static class Launcher
             {
                 if (IsReady()) return;
                 if (server.HasExited)
-                    throw new InvalidOperationException("互传站启动失败。请运行 start-windows-private.bat 查看错误。");
+                    throw new InvalidOperationException("Lan Relay could not start. Run start-windows-private.bat to see the error.");
                 Thread.Sleep(200);
             }
         }
-        throw new InvalidOperationException("互传站还在启动。请稍后再次点击快捷方式。");
+        throw new InvalidOperationException("Lan Relay is still starting. Try the shortcut again shortly.");
     }
 
     private static string FindNode()
@@ -122,6 +122,6 @@ internal static class Launcher
             var candidate = Path.Combine(folder, "node.exe");
             if (File.Exists(candidate)) return candidate;
         }
-        throw new InvalidOperationException("找不到 Node.js。请安装 Node.js 22 或更新版本后再启动互传站。");
+        throw new InvalidOperationException("Node.js was not found. Install Node.js 22 or later and try again.");
     }
 }

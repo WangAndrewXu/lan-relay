@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { createWriteStream } = require('node:fs');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const DAY = 24 * 60 * 60 * 1000;
 const RETENTION = 30 * DAY;
@@ -14,6 +15,23 @@ const MESSAGE_ID = /^[0-9a-f-]{36}$/;
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
+}
+
+function displayDevice(device) {
+  return device === '设备' ? 'Device' : device;
+}
+
+async function moveLegacyHistory(source, destination) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(source, destination);
+      return;
+    } catch (error) {
+      // A Windows file scanner can briefly hold the directory open after metadata is written.
+      if (process.platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error.code) || attempt === 4) throw error;
+      await delay(50 * (attempt + 1));
+    }
+  }
 }
 
 async function openConversations(data) {
@@ -42,18 +60,19 @@ async function openConversations(data) {
     await fs.writeFile(path.join(legacy, 'conversation.json'), JSON.stringify({
       id: 'history', createdAt: dates.sort()[0], device: '',
     }));
-    await fs.rename(legacy, path.join(root, 'history'));
+    await moveLegacyHistory(legacy, path.join(root, 'history'));
   }
 
   for (const entry of await fs.readdir(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !ROOM_ID.test(entry.name)) continue;
     const dir = path.join(root, entry.name);
     const metadata = JSON.parse(await fs.readFile(path.join(dir, 'conversation.json'), 'utf8'));
-    const room = { ...metadata, dir, messages: new Map(), pending: Promise.resolve() };
+    const room = { ...metadata, device: displayDevice(metadata.device), dir, messages: new Map(), pending: Promise.resolve() };
     const records = [];
     for (const item of await fs.readdir(dir, { withFileTypes: true })) {
       if (!item.isDirectory() || !MESSAGE_ID.test(item.name)) continue;
-      records.push(JSON.parse(await fs.readFile(path.join(dir, item.name, 'message.json'), 'utf8')));
+      const record = JSON.parse(await fs.readFile(path.join(dir, item.name, 'message.json'), 'utf8'));
+      records.push({ ...record, device: displayDevice(record.device) });
     }
     records.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
     for (const record of records) {
@@ -82,12 +101,12 @@ async function openConversations(data) {
         try {
           await fs.rm(path.join(trash, entry.name), { recursive: true, force: true });
         } catch (error) {
-          console.error('清理已到期的删除记录失败', error);
+          console.error('Could not purge expired deletions.', error);
           next = Math.min(next, 60 * 1000);
         }
       }
     } catch (error) {
-      console.error('检查已删除记录失败', error);
+      console.error('Could not check deleted records.', error);
       next = 60 * 1000;
     }
     setTimeout(purge, next).unref();
@@ -96,13 +115,13 @@ async function openConversations(data) {
 
   function requireRoom(id) {
     const room = rooms.get(id);
-    if (!room) fail(404, '这个会话已删除或不存在');
+    if (!room) fail(404, 'Conversation not found.');
     return room;
   }
 
   function mutate(room, operation) {
     const result = room.pending.then(() => {
-      if (rooms.get(room.id) !== room) fail(404, '这个会话已删除或不存在');
+      if (rooms.get(room.id) !== room) fail(404, 'Conversation not found.');
       return operation();
     });
     room.pending = result.catch(() => {});
@@ -123,9 +142,9 @@ async function openConversations(data) {
       device: room.device,
       createdAt: room.createdAt,
       name: room.title,
-      title: room.title || (room.id === 'history' ? '历史记录' :
+      title: room.title || (room.id === 'history' ? 'History' :
         first?.kind === 'text' ? Array.from(first.text.trim().replace(/\s+/g, ' ')).slice(0, 26).join('') :
-          first?.name || '新会话'),
+          first?.name || 'New conversation'),
       lastId: last?.id,
       lastSender: last?.sender,
       updatedAt: last?.at || room.createdAt,
@@ -163,12 +182,12 @@ async function openConversations(data) {
         async function* fileChunks() {
           for await (const chunk of req.iterator({ destroyOnReturn: false })) {
             size += chunk.length;
-            if (size > MAX_FILE) fail(413, '单个文件最多 10 GB');
+            if (size > MAX_FILE) fail(413, 'Files can be up to 10 GB.');
             yield chunk;
           }
         }
         await pipeline(fileChunks(), createWriteStream(path.join(entry, 'file'), { flags: 'wx' }));
-        if (message.size !== undefined && size !== message.size) fail(400, '文件接收不完整');
+        if (message.size !== undefined && size !== message.size) fail(400, 'The file upload was incomplete.');
         record.size = size;
       }
       const committing = creating.get(id);
@@ -184,7 +203,7 @@ async function openConversations(data) {
           return record;
         });
       }
-      if (deleted.has(id)) fail(404, '这个会话已删除或不存在');
+      if (deleted.has(id)) fail(404, 'Conversation not found.');
       record.at = new Date().toISOString();
       const metadata = { id, device: record.device, createdAt: record.at, title: newRoom.title };
       const dir = path.join(root, id);
@@ -246,7 +265,7 @@ async function openConversations(data) {
     },
     file(id) {
       const room = files.get(id);
-      if (!room) fail(404, '找不到文件');
+      if (!room) fail(404, 'File not found.');
       return { record: room.messages.get(id), pathname: path.join(room.dir, id, 'file') };
     },
   };
