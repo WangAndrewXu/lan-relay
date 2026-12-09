@@ -1,0 +1,22 @@
+node_modules/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+
+# Generated Windows launcher and build output.
+/windows-launcher/*.exe
+/windows-launcher/*.pdb
+
+# Local transfers, including data from older versions.
+/data/
+/.lan-relay/
+/LanRelay/
+/connection-code
+/conversations/
+/messages/
+/staging/
+/deleted/

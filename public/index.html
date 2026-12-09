@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eef1eb">
+  <title>互传站</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true"><i></i><i></i></div>
+        <h1>互传站</h1>
+      </div>
+      <span id="status" class="status" role="status" data-state="idle">正在连接</span>
+    </header>
+
+    <section id="pairing" class="pairing" hidden>
+      <form id="connect-form" class="pairing-card">
+        <h2>连接这台设备</h2>
+        <p>输入主机启动窗口里的连接码，即可发送和接收文字与文件。</p>
+        <label for="code">连接码</label>
+        <input id="code" type="password" autocomplete="off" autocapitalize="characters" required>
+        <button class="primary">连接</button>
+        <p id="connect-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <div id="workspace" class="workspace" hidden>
+      <aside class="sidebar" aria-labelledby="sidebar-title">
+        <div class="sidebar-heading">
+          <h2 id="sidebar-title">会话</h2>
+          <button type="button" id="new-conversation" class="secondary">＋ 新会话</button>
+        </div>
+        <nav id="conversations" class="conversations" aria-label="会话列表"></nav>
+      </aside>
+    <section id="chat" class="chat" aria-label="传输记录">
+      <div class="chat-heading">
+        <div class="conversation-heading">
+          <h2 id="conversation-title">传输记录</h2>
+          <span id="device-label"></span>
+        </div>
+        <div class="conversation-actions">
+          <button type="button" id="rename-conversation" class="message-action" hidden>重命名</button>
+          <button type="button" id="delete-conversation" class="danger-link" hidden>删除会话</button>
+        </div>
+      </div>
+      <div id="feed" class="feed" tabindex="0" aria-label="文字与文件">
+        <div id="empty" class="empty" hidden>
+          <div class="empty-icon" aria-hidden="true"><span></span><span></span></div>
+          <h3 id="empty-title">还没有传输记录</h3>
+          <p id="empty-detail">发一段文字，或把文件拖进来。</p>
+        </div>
+        <ol id="messages" class="messages" aria-live="polite" aria-relevant="additions"></ol>
+      </div>
+      <form id="send-form" class="composer">
+        <label class="sr-only" for="draft">要发送的文字</label>
+        <textarea id="draft" rows="2" placeholder="输入或粘贴文字…"></textarea>
+        <ul id="attachments" class="attachments" aria-label="待发送文件" hidden></ul>
+        <p id="send-error" class="error" role="alert" hidden></p>
+        <progress id="progress" aria-label="文件上传进度" hidden></progress>
+        <div class="actions">
+          <input id="files" type="file" multiple hidden>
+          <button type="button" class="secondary" id="attach">＋ 添加文件</button>
+          <span class="shortcut">Enter 发送 · Shift + Enter 换行</span>
+          <button class="primary" id="send" disabled>发送</button>
+        </div>
+      </form>
+      <div class="drop-hint" aria-hidden="true">松开鼠标添加文件</div>
+    </section>
+    </div>
+    <p id="conversation-error" class="error workspace-error" role="alert" hidden></p>
+    <footer>保留此页面即可接收新消息 <span aria-hidden="true">·</span> 单个文件最多 10 GB</footer>
+  </main>
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+    <form method="dialog" class="delete-form">
+      <h2 id="delete-title"></h2>
+      <p id="delete-description"></p>
+      <div class="dialog-actions">
+        <button class="secondary" value="cancel" autofocus>取消</button>
+        <button class="danger-button" value="delete">删除</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="rename-dialog" aria-labelledby="rename-title">
+    <form id="rename-form" class="delete-form">
+      <h2 id="rename-title">命名会话</h2>
+      <label for="rename-input">会话名称</label>
+      <input id="rename-input" maxlength="120" autocomplete="off" required autofocus>
+      <p id="rename-error" class="error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" id="rename-cancel" class="secondary">取消</button>
+        <button type="submit" id="rename-save" class="primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
